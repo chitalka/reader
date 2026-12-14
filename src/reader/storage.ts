@@ -24,6 +24,7 @@ export class JsonStorage<T> {
 
 export interface BookPosition {
   anchor?: string;
+  anchorOffset?: number;
   column: number;
   chunk?: number;
   chunkColumn?: number;

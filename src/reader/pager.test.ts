@@ -146,6 +146,16 @@ describe('ReaderPager', () => {
     document.body.replaceChildren();
   });
 
+  it('leaves space after an odd last column without counting the next chunk', async () => {
+    await pager.setBook(chunkedBook(chunk(anchor('first', 0, 80)), chunk(anchor('second', 0, 80))));
+    pager.next();
+    pager.next();
+    expect(viewport.style.getPropertyValue('--last-spread-x')).toBe('2264px');
+    expect(pager.getSnapshot()).toMatchObject({ currentPage: 5, lastVisiblePage: 5 });
+    pager.next();
+    expect(pager.getSnapshot()).toMatchObject({ currentPage: 6, chunkIndex: 1 });
+  });
+
   it('moves through a five-page book by two-page spreads', async () => {
     await pager.setBook(document.createDocumentFragment());
 
@@ -519,7 +529,7 @@ describe('ReaderPager', () => {
     expect(pager.getSnapshot()).toMatchObject({ chunkIndex: 0, anchor: 'first' });
   });
 
-  it('reuses an exact cached page count when entering an already measured chunk', async () => {
+  it('checks the mounted page count even for a previously measured chunk', async () => {
     vi.useFakeTimers();
     const scrollWidth = vi.fn(() => 434);
     Object.defineProperty(content, 'scrollWidth', { configurable: true, get: scrollWidth });
@@ -534,7 +544,7 @@ describe('ReaderPager', () => {
     pager.next();
 
     expect(pager.getSnapshot()).toMatchObject({ chunkIndex: 1, anchor: 'second' });
-    expect(scrollWidth).not.toHaveBeenCalled();
+    expect(scrollWidth).toHaveBeenCalled();
   });
 
   it('remeasures the mounted chunk after an image finishes loading', async () => {
@@ -582,6 +592,12 @@ describe('ReaderPager', () => {
     resize([], {} as ResizeObserver);
     expect(scrollWidth).toHaveBeenCalledTimes(1);
     expect(observe).toHaveBeenCalledWith(viewport);
+    expect(observe).toHaveBeenCalledWith(content);
+
+    content.style.paddingTop = '12px';
+    content.style.paddingBottom = '12px';
+    resize([], {} as ResizeObserver);
+    expect(content.style.getPropertyValue('--page-content-height')).toBe('576px');
   });
 
   it('finishes exact pagination when Safari never runs requestIdleCallback', async () => {

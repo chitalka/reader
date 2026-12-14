@@ -1474,6 +1474,17 @@ button:disabled {
   view-transition-name: reader-page;
 }
 
+/* A final single column still needs a full viewport of scrollable space. */
+.book-viewport::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + var(--last-spread-x, 0px));
+  height: 1px;
+  pointer-events: none;
+}
+
 ::view-transition-old(reader-page),
 ::view-transition-new(reader-page) {
   animation-duration: var(--motion-page);

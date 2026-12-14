@@ -694,6 +694,7 @@ export class ChitalkaApp {
         if (!this.currentBookFingerprint || this.isPreparing) return;
         const position = {
           anchor: snapshot.anchorVisible ? snapshot.anchor : undefined,
+          anchorOffset: snapshot.anchorOffset,
           column: snapshot.currentPage - 1,
           chunk: snapshot.chunkIndex,
           chunkColumn: snapshot.chunkPage - 1,
@@ -780,7 +781,8 @@ export class ChitalkaApp {
       spread.append(first);
 
       const secondPage = firstPage + 1;
-      if (snapshot.pagesPerView === 2 && secondPage <= snapshot.totalPages) {
+      const lastPage = spreadOffset === 0 ? snapshot.lastVisiblePage ?? snapshot.totalPages : snapshot.totalPages;
+      if (snapshot.pagesPerView === 2 && secondPage <= lastPage) {
         const second = document.createElement('span');
         second.textContent = String(secondPage);
         spread.append(second);
@@ -1222,6 +1224,7 @@ export class ChitalkaApp {
     this.backPosition = {
       anchor: snapshot.anchor,
       chunk: snapshot.chunkIndex,
+      anchorOffset: snapshot.anchorOffset,
       chunkColumn: Math.max(0, snapshot.chunkPage - 1),
     };
     this.backSwipeEnabled = backSwipeEnabled;

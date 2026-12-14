@@ -25,6 +25,10 @@ describe('reader page label', () => {
     expect(formatPageLabel(snapshot({ currentPage: 59 }))).toBe('Page 59');
   });
 
+  it('labels an unpaired last column as a single page', () => {
+    expect(formatPageLabel(snapshot({ pagesPerView: 2, lastVisiblePage: 58 }))).toBe('Page 58');
+  });
+
   it('updates both visible pages in a pending two-page spread', () => {
     expect(formatPageLabel(snapshot({ pagesPerView: 2 }))).toBe('Pages 58–59');
   });
