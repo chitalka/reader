@@ -1,3 +1,4 @@
+import { uuid } from '../crypto';
 import type { ReaderSettings } from '../settings';
 import type { BookPosition } from './storage';
 
@@ -91,7 +92,7 @@ export interface SyncSnapshot {
 }
 
 export function createDeviceId(): string {
-  return crypto.randomUUID();
+  return uuid();
 }
 
 export function createEmptyReaderState(deviceId = createDeviceId()): ReaderState {

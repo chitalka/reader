@@ -1,3 +1,4 @@
+import { digest256 } from '../crypto';
 import { unzip } from 'fflate';
 import { t } from '../i18n';
 
@@ -27,7 +28,7 @@ const ZIP_SIGNATURE = [0x50, 0x4b] as const;
 
 export async function sha256(bytes: Uint8Array): Promise<string> {
   const source = new Uint8Array(bytes).buffer;
-  const digest = await crypto.subtle.digest('SHA-256', source);
+  const digest = await digest256(source);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 

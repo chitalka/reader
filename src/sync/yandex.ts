@@ -1,3 +1,4 @@
+import { digest256 } from '../crypto';
 import { BaseCloudProvider, ProviderError, type RemoteDocument } from './provider';
 import { t } from '../i18n';
 
@@ -19,7 +20,7 @@ function base64Url(bytes: Uint8Array): string {
 }
 
 async function pkceChallenge(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const digest = await digest256(new TextEncoder().encode(verifier));
   return base64Url(new Uint8Array(digest));
 }
 
