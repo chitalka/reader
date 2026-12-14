@@ -1,4 +1,5 @@
 import { decodeBookFile, decodeBookUrl, type DecodedBookSource } from './fb2/decode';
+import { requestedBook } from './book-url';
 import { tocPathLabels, type BookTocItem } from './book/model';
 import { hasDraggedFiles, preventBookContentDrag } from './book/drag';
 import { parseFb2 } from './fb2/parse';
@@ -386,7 +387,12 @@ export class ChitalkaApp {
     this.headerVisibility.reveal();
 
     try {
-      await this.loadDecoded(await decodeBookUrl(demoBookUrl));
+      const url = requestedBook(location.search);
+      if (url) {
+        this.loadingMessage = { key: 'app.openingBook' };
+        this.statusMessage.textContent = t('app.openingBook');
+      }
+      await this.loadDecoded(await decodeBookUrl(url ?? demoBookUrl));
     } catch (error) {
       this.showError(error);
     }
