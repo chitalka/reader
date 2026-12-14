@@ -127,12 +127,19 @@ export async function decodeBookFile(file: File): Promise<DecodedBookSource> {
 }
 
 export async function decodeBookUrl(url: URL): Promise<DecodedBookSource> {
-  const response = await fetch(url);
+  const response = await fetch(url, { referrerPolicy: 'no-referrer' });
 
   if (!response.ok) {
     throw new Error(t('error.bookDownload', { status: response.status }));
   }
 
-  const filename = decodeURIComponent(url.pathname.split('/').pop() || 'book.fb2');
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(disposition);
+  let filename = encoded || plain?.[1] || plain?.[2] || url.pathname.split('/').pop() || 'book.fb2';
+  if (encoded || !plain) {
+    try { filename = decodeURIComponent(filename); } catch { /* keep literal percent */ }
+  }
+  filename = filename.split(/[\\/]/).pop()?.trim() || 'book.fb2';
   return decodeBookBytes(new Uint8Array(await response.arrayBuffer()), filename);
 }

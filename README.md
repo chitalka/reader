@@ -25,6 +25,21 @@ Chitalka is a fast, local-first browser reader for FB2 and EPUB books. Files sel
 
 The bundled edition of *Anna Karenina* opens automatically as the demo book. Use **Open book** or drag and drop another supported file anywhere onto the reader.
 
+## Opening a book by URL
+
+Link directly to a book by appending its HTTP(S) address to the reader URL.
+In the raw form, everything after the first question mark belongs to the book URL.
+For the named parameter, use `encodeURIComponent(bookUrl)` to preserve its query string.
+
+```text
+/reader/?https://books.example/book/42?edition=2&download=1
+/reader/?url=https%3A%2F%2Fbooks.example%2Fbook%2F42%3Fedition%3D2%26download%3D1
+```
+
+Use a direct download link. Cross-origin servers must allow CORS, and a reader
+served over HTTPS should use HTTPS book URLs. Avoid private credentials or
+secrets in links. The full URL can appear in browser history and server logs.
+
 ## Controls
 
 | Input | Action |
