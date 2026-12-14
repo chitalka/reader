@@ -382,7 +382,8 @@ export class ChitalkaApp {
     this.applySettings();
     this.bindEvents();
     this.bindSynchronization();
-    this.mobileSafariViewportController.start();
+    // Modern browsers size the entire grid to the visible viewport.
+    if (!CSS.supports('height', '100dvh')) this.mobileSafariViewportController.start();
     this.headerVisibility.reveal();
 
     try {
