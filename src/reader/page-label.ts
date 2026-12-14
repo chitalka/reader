@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import type { PagerSnapshot } from './pager';
 
 export function formatPageLabel(snapshot: PagerSnapshot): string {
-  const lastPage = Math.min(
+  const lastPage = snapshot.lastVisiblePage ?? Math.min(
     snapshot.totalPages,
     snapshot.currentPage + snapshot.pagesPerView - 1,
   );

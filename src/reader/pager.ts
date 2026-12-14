@@ -3,11 +3,13 @@ import { MOTION_DURATION, MOTION_EASING, prefersReducedMotion } from '../motion'
 export type PageMode = 'auto' | 'one' | 'two';
 
 export interface PagerSnapshot {
+  lastVisiblePage?: number;
   currentPage: number;
   totalPages: number;
   pagesPerView: number;
   progress: number;
   anchor?: string;
+  anchorOffset?: number;
   anchorVisible: boolean;
   paginationExact: boolean;
   chunkIndex: number;
@@ -35,6 +37,7 @@ export interface SkimTarget {
 
 export interface RestorePosition {
   anchor?: string;
+  anchorOffset?: number;
   column?: number;
   chunk?: number;
   chunkColumn?: number;
@@ -48,6 +51,9 @@ interface ReaderChunk {
 }
 
 interface LayoutGeometry {
+  padding: string;
+  inlinePadding: number;
+  typography: Record<string, string>;
   columnGap: number;
   columnWidth: number;
   key: string;
@@ -78,6 +84,7 @@ export class ReaderPager {
   private pageMode: PageMode = 'auto';
   private fontSize = 18;
   private activeAnchor?: string;
+  private anchorOffset?: number;
   private activeAnchorVisible = false;
   private resizeFrame?: number;
   private readonly resizeObserver?: ResizeObserver;
@@ -118,14 +125,11 @@ export class ReaderPager {
   ) {
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
-        if (
-          this.layout
-          && this.layout.viewportWidth === Math.max(1, this.viewport.clientWidth)
-          && this.layout.viewportHeight === Math.max(1, this.viewport.clientHeight)
-        ) return;
+        if (this.layout?.key === this.calculateGeometry().key) return;
         this.scheduleLayout();
       });
       this.resizeObserver.observe(this.viewport);
+      this.resizeObserver.observe(this.content);
     } else {
       window.addEventListener('resize', this.handleWindowResize);
     }
@@ -167,6 +171,7 @@ export class ReaderPager {
     this.content.replaceChildren(this.bookRoot);
     this.performLayout({
       anchor: restore?.anchor,
+      anchorOffset: restore?.anchorOffset,
       chunk: targetChunk,
       chunkColumn: restore?.chunkColumn,
       column: restore?.column,
@@ -361,6 +366,7 @@ export class ReaderPager {
     const page = this.pageForTextOffset(element, offset);
     if (page !== undefined) {
       this.currentColumn = this.spreadStart(page);
+      this.anchorOffset = offset;
       this.activeAnchor = anchor;
       const anchorRect = element.getClientRects()[0];
       const viewportRect = this.viewport.getBoundingClientRect();
@@ -455,14 +461,16 @@ export class ReaderPager {
     const pagesBefore = counts.slice(0, navigationIndex).reduce((sum, count) => sum + count, 0);
     const totalPages = Math.max(1, counts.reduce((sum, count) => sum + count, 0));
     const currentPage = Math.min(totalPages, pagesBefore + this.currentColumn + 1);
-    const lastVisiblePage = Math.min(totalPages, currentPage + this.pagesPerView - 1);
+    const lastVisiblePage = Math.min(totalPages, pagesBefore + this.pageCount, currentPage + this.pagesPerView - 1);
 
     return {
       currentPage,
+      lastVisiblePage,
       totalPages,
       pagesPerView: this.pagesPerView,
       progress: totalPages <= 1 ? 100 : (lastVisiblePage / totalPages) * 100,
       anchor: this.activeAnchor,
+      anchorOffset: this.anchorOffset,
       anchorVisible: this.activeAnchorVisible,
       paginationExact: this.navigationChunks.every((chunkIndex) => this.chunkPageCounts.has(chunkIndex)),
       chunkIndex: this.currentChunkIndex,
@@ -727,7 +735,8 @@ export class ReaderPager {
     this.resizeFrame = requestAnimationFrame(() => {
       this.resizeFrame = undefined;
       this.performLayout({
-        anchor: this.activeAnchor,
+        anchorOffset: this.anchorOffset,
+        anchor: this.activeAnchorVisible ? this.activeAnchor : undefined,
         chunk: this.currentChunkIndex,
         chunkColumn: this.currentColumn,
       });
@@ -764,6 +773,14 @@ export class ReaderPager {
     void this.content.offsetWidth;
 
     if (layoutChanged) {
+      // Keep repeated window resizing from retaining a map per pixel forever.
+      if (this.layoutPageCountCache.size >= 8 && !this.layoutPageCountCache.has(geometry.key)) {
+        const oldest = this.layoutPageCountCache.keys().next().value;
+        if (oldest !== undefined) {
+          this.layoutPageCountCache.delete(oldest);
+          this.layoutAnchorPageCache.delete(oldest);
+        }
+      }
       const cachedCounts = this.layoutPageCountCache.get(geometry.key);
       this.chunkPageCounts = new Map(cachedCounts ?? []);
       const cachedAnchorPages = this.layoutAnchorPageCache.get(geometry.key);
@@ -772,15 +789,13 @@ export class ReaderPager {
     }
 
     const mountedChunk = this.chunks[this.currentChunkIndex];
-    const cachedPageCount = this.chunkPageCounts.get(this.currentChunkIndex);
-    if (cachedPageCount === undefined) {
-      this.pageCount = this.pagesForElement(this.content, mountedChunk.element, geometry);
-      this.recordPageCount(this.currentChunkIndex, this.pageCount);
-    } else {
-      this.pageCount = cachedPageCount;
-    }
+    // A background measurement is a prediction. Only the mounted DOM drives navigation.
+    this.pageCount = this.pagesForElement(this.content, mountedChunk.element, geometry);
+    this.recordPageCount(this.currentChunkIndex, this.pageCount);
+    this.viewport.style.setProperty('--last-spread-x', (this.lastSpreadStart() * this.pageExtent) + 'px');
     this.recordAnchorPages(this.currentChunkIndex, this.content, mountedChunk.element, geometry);
 
+    this.anchorOffset = undefined;
     const restoreAnchorChunk = restore.anchor && this.anchorChunks.get(restore.anchor);
     const restoreElement = restore.anchor && this.anchorElements.get(restore.anchor);
     if (
@@ -788,7 +803,10 @@ export class ReaderPager {
       && restoreAnchorChunk === this.currentChunkIndex
       && restoreElement.getClientRects().length > 0
     ) {
-      this.currentColumn = this.spreadStart(this.pageForElement(restoreElement));
+      this.anchorOffset = restore.anchorOffset;
+      const textPage = this.anchorOffset === undefined ? undefined
+        : this.pageForTextOffset(restoreElement, this.anchorOffset);
+      this.currentColumn = this.spreadStart(textPage ?? this.pageForElement(restoreElement));
       this.activeAnchor = restore.anchor;
       this.activeAnchorVisible = true;
     } else {
@@ -806,8 +824,16 @@ export class ReaderPager {
 
   private calculateGeometry(): LayoutGeometry {
     const viewportWidth = Math.max(1, this.viewport.clientWidth);
-    const viewportHeight = Math.max(1, this.viewport.clientHeight);
+    const viewportHeight = Math.max(1, this.viewport.getBoundingClientRect().height || this.viewport.clientHeight);
     const contentStyle = window.getComputedStyle(this.content);
+    const padding = [contentStyle.paddingTop, contentStyle.paddingRight,
+      contentStyle.paddingBottom, contentStyle.paddingLeft].join(' ');
+    const inlinePadding = (parseFloat(contentStyle.paddingLeft) || 0) + (parseFloat(contentStyle.paddingRight) || 0);
+    const typography = {
+      fontSize: contentStyle.fontSize, fontFamily: contentStyle.fontFamily,
+      lineHeight: contentStyle.lineHeight, letterSpacing: contentStyle.letterSpacing,
+      wordSpacing: contentStyle.wordSpacing, textAlign: contentStyle.textAlign,
+    };
     const verticalPadding = (Number.parseFloat(contentStyle.paddingTop) || 0)
       + (Number.parseFloat(contentStyle.paddingBottom) || 0);
     const pageContentHeight = Math.max(1, viewportHeight - verticalPadding);
@@ -816,20 +842,21 @@ export class ReaderPager {
     const innerPageMargin = pagesPerView === 2 ? (viewportWidth < 640 ? 24 : 48) : 0;
     const pageWidth = Math.max(
       1,
-      (viewportWidth - pageGap * (pagesPerView - 1)) / pagesPerView,
+      (viewportWidth - inlinePadding - pageGap * (pagesPerView - 1)) / pagesPerView,
     );
     const columnWidth = Math.max(1, pageWidth - innerPageMargin);
     const columnGap = pageGap + innerPageMargin * 2;
     const pageExtent = columnWidth + columnGap;
     const footnoteMode = this.bookRoot?.dataset.footnotes ?? 'appendix';
     return {
+      padding, inlinePadding, typography,
       columnGap,
       columnWidth,
       pageContentHeight,
       pageExtent,
       viewportHeight,
       viewportWidth,
-      key: [viewportWidth, viewportHeight, pagesPerView, this.fontSize, footnoteMode, contentStyle.textAlign].join(':'),
+      key: [viewportWidth, viewportHeight, pagesPerView, this.fontSize, footnoteMode, padding, ...Object.values(typography)].join(':'),
     };
   }
 
@@ -839,6 +866,10 @@ export class ReaderPager {
   }
 
   private applyGeometry(target: HTMLElement, geometry: LayoutGeometry): void {
+    if (target !== this.content) {
+      target.style.padding = geometry.padding;
+      Object.assign(target.style, geometry.typography);
+    }
     target.style.width = `${geometry.viewportWidth}px`;
     target.style.setProperty('--page-width', `${geometry.columnWidth}px`);
     target.style.setProperty('--page-gap', `${geometry.columnGap}px`);
@@ -866,7 +897,7 @@ export class ReaderPager {
     const overflowPages = container.scrollWidth > geometry.viewportWidth + 1
       ? Math.max(
         1,
-        Math.ceil((container.scrollWidth + geometry.columnGap) / geometry.pageExtent - 0.01),
+        Math.ceil((container.scrollWidth - geometry.inlinePadding + geometry.columnGap) / geometry.pageExtent - 0.01),
       )
       : 1;
     return Math.max(rectPages, overflowPages);
@@ -951,6 +982,30 @@ export class ReaderPager {
   }
 
   private captureVisibleAnchor(): void {
+    this.anchorOffset = undefined;
+    // A paragraph can span the entire spread. Its start belongs to an earlier
+    // column, so restoring only a paragraph id or a column loses the text.
+    if (this.currentColumn > 0) {
+      for (const element of this.chunks[this.currentChunkIndex]?.anchors ?? []) {
+        if (!element.matches('p, pre, blockquote, li') || element.getClientRects().length < 2
+          || this.pageForElement(element) >= this.currentColumn) continue;
+        const text = element.textContent ?? '';
+        if (!text || (this.pageForTextOffset(element, text.length - 1) ?? -1) < this.currentColumn) continue;
+        let start = 0;
+        let end = text.length - 1;
+        while (start < end) {
+          const mid = Math.floor((start + end) / 2);
+          if ((this.pageForTextOffset(element, mid) ?? -1) < this.currentColumn) start = mid + 1;
+          else end = mid;
+        }
+        while (start < text.length && /\s/u.test(text[start])) start++;
+        if (this.pageForTextOffset(element, start) !== this.currentColumn) continue;
+        this.activeAnchor = element.dataset.readerAnchor;
+        this.anchorOffset = start;
+        this.activeAnchorVisible = true;
+        return;
+      }
+    }
     const anchor = this.firstVisibleAnchor();
     this.activeAnchorVisible = Boolean(anchor);
     if (anchor) this.activeAnchor = anchor;
@@ -1231,10 +1286,7 @@ export class ReaderPager {
         this.onChange(this.getSnapshot());
         return;
       }
-      for (const [chunkIndex, pageCount] of this.measureChunks(chunkIndices, geometry)) {
-        this.recordPageCount(chunkIndex, pageCount);
-      }
-      this.scheduleMeasurement(measureNext);
+      this.measureChunks(chunkIndices, geometry, generation, () => this.scheduleMeasurement(measureNext));
     };
 
     if (!queue.length) {
@@ -1313,9 +1365,10 @@ export class ReaderPager {
   private measureChunks(
     chunkIndices: readonly number[],
     geometry: LayoutGeometry,
-  ): Map<number, number> {
-    const counts = new Map<number, number>();
-    if (!this.bookRoot) return counts;
+    generation: number,
+    done: () => void,
+  ): void {
+    if (!this.bookRoot) return;
     const measurements = chunkIndices.flatMap((chunkIndex) => {
       const chunk = this.chunks[chunkIndex];
       if (!chunk) return [];
@@ -1323,7 +1376,7 @@ export class ReaderPager {
       const measurer = document.createElement('article');
       measurer.className = 'book-content reader-measurer';
       measurer.setAttribute('aria-hidden', 'true');
-      measurer.style.height = `${Math.max(1, this.content.clientHeight)}px`;
+      measurer.style.height = `${geometry.viewportHeight}px`;
       measurer.style.fontSize = `${this.fontSize}px`;
       this.applyGeometry(measurer, geometry);
 
@@ -1338,16 +1391,30 @@ export class ReaderPager {
       return [{ chunkIndex, clone, measurer }];
     });
 
-    document.body.append(...measurements.map(({ measurer }) => measurer));
-    try {
-      void measurements[0]?.measurer.offsetWidth;
-      for (const { chunkIndex, clone, measurer } of measurements) {
-        counts.set(chunkIndex, this.pagesForElement(measurer, clone, geometry));
-        this.recordAnchorPages(chunkIndex, measurer, clone, geometry);
+    const measure = (): void => {
+      // The book, geometry or mounted chapter can change while a clone is decoding.
+      if (generation !== this.measurementGeneration || geometry.key !== this.layout?.key) return;
+      const pending = measurements.filter(item => !this.chunkPageCounts.has(item.chunkIndex));
+      document.body.append(...pending.map(item => item.measurer));
+      try {
+        for (const { chunkIndex, clone, measurer } of pending) {
+          this.recordPageCount(chunkIndex, this.pagesForElement(measurer, clone, geometry));
+          this.recordAnchorPages(chunkIndex, measurer, clone, geometry);
+        }
+      } finally {
+        for (const { measurer } of pending) measurer.remove();
       }
-    } finally {
-      for (const { measurer } of measurements) measurer.remove();
-    }
-    return counts;
+      done();
+    };
+
+    // Firefox may create a zero-height clone even if the original image is loaded.
+    // Only wait on embedded data, never block pagination on remote resources.
+    const decodes = measurements.flatMap(({ clone }) =>
+      Array.from(clone.querySelectorAll('img')).filter(img =>
+        img.src.startsWith('data:') && !img.complete && typeof img.decode === 'function',
+      ).map(img => img.decode()),
+    );
+    if (decodes.length) void Promise.allSettled(decodes).then(measure);
+    else measure();
   }
 }
