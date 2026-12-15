@@ -3,6 +3,7 @@ import { registerServiceWorker } from './pwa';
 import { dismissInitialSplash } from './splash';
 import './style.css';
 import './design-system.css';
+import './reading-area';
 
 registerServiceWorker();
 

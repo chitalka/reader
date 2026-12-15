@@ -1,0 +1,48 @@
+/* Let Grid reserve the actual controls, including wrapped labels and safe insets. */
+#app {
+  position: fixed;
+  inset: var(--visual-top, 0px) 0 auto;
+  height: 100vh;
+  height: var(--visual-height, 100dvh);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+#app .app-header { display: contents; }
+#app[data-header-visibility="hidden"] .app-header { display: none; }
+#app .header-actions {
+  grid-area: 1 / 1;
+  position: static;
+  justify-content: flex-end;
+  padding: .25rem var(--layout-gutter);
+}
+#app #toc-button { position: static; margin-inline-end: auto; }
+#app .reader-shell { grid-area: 2 / 1; height: auto; }
+#reader { grid-template-rows: minmax(0, 1fr) auto auto; }
+#book-viewport { margin-block: .25rem; }
+.book-content { padding-block: 0; }
+#back-to-text { position: static; justify-self: end; }
+#reader-footer { grid-row: 3; min-height: 0; padding-block: .25rem; bottom: auto; }
+#app[data-header-visibility="hidden"] #reader-footer { padding-block: 0; height: 1lh; }
+#app[data-header-visibility="hidden"][data-fullscreen-status="none"] #reader-footer { height: 0; }
+#app[data-header-visibility="hidden"] :is(#progress-group, #paging-controls) { display: none; }
+@media (max-width: 640px) {
+  #app .book-heading { grid-area: 1 / 1; position: static; padding: .25rem var(--reading-gutter); }
+  /* display: contents removes the header stacking context. Keep the grid
+     item below bottom sheets, as the mobile header was before. */
+  #app .header-actions { grid-area: 3 / 1; padding: .25rem .5rem; z-index: 20; }
+}
+
+/* Android's default viewport already excludes the navigation bar with
+   browser controls expanded. Only reserve the part a growing viewport
+   can actually expose. Keep native safe insets in fullscreen. */
+@supports (height: 100dvh) and (height: 100svh) {
+  @media (display-mode: browser) and (max-width: 640px) {
+    :root[data-android]:not(:fullscreen) #app:not(:fullscreen) {
+      top: 0;
+      height: 100dvh;
+      padding-bottom: clamp(0px, 100dvh - 100svh, env(safe-area-inset-bottom, 0px));
+    }
+  }
+}
