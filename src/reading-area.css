@@ -29,7 +29,9 @@
 #app[data-header-visibility="hidden"] :is(#progress-group, #paging-controls) { display: none; }
 @media (max-width: 640px) {
   #app .book-heading { grid-area: 1 / 1; position: static; padding: .25rem var(--reading-gutter); }
-  #app .header-actions { grid-area: 3 / 1; padding: .25rem .5rem; }
+  /* display: contents removes the header stacking context. Keep the grid
+     item below bottom sheets, as the mobile header was before. */
+  #app .header-actions { grid-area: 3 / 1; padding: .25rem .5rem; z-index: 20; }
 }
 
 /* Android's default viewport already excludes the navigation bar with
